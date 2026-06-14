@@ -1,0 +1,1139 @@
+openapi: "3.0.3"
+info:
+  title: Opire DevKit API
+  description: |
+    REST API specification for the Opire DevKit platform.
+    This API provides endpoints for managing bounties, rewards, tips,
+    and developer interactions within the Opire ecosystem.
+  version: "1.0.0"
+  contact:
+    name: Opire Team
+    url: https://opire.dev
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: https://api.opire.dev/v1
+    description: Production server
+  - url: https://staging-api.opire.dev/v1
+    description: Staging server
+  - url: http://localhost:3000/v1
+    description: Local development server
+
+tags:
+  - name: Bounties
+    description: Operations related to bounty management
+  - name: Rewards
+    description: Reward distribution and claiming
+  - name: Tips
+    description: Tip management for developers
+  - name: Users
+    description: User profile and authentication
+  - name: Projects
+    description: Project and repository management
+  - name: Payments
+    description: Payment processing and history
+
+paths:
+  /bounties:
+    get:
+      tags:
+        - Bounties
+      summary: List all bounties
+      description: Retrieve a paginated list of bounties with optional filtering
+      operationId: listBounties
+      parameters:
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - name: status
+          in: query
+          description: Filter by bounty status
+          schema:
+            $ref: "#/components/schemas/BountyStatus"
+        - name: min_amount
+          in: query
+          description: Minimum bounty amount in USD cents
+          schema:
+            type: integer
+            minimum: 0
+        - name: max_amount
+          in: query
+          description: Maximum bounty amount in USD cents
+          schema:
+            type: integer
+            minimum: 0
+        - name: language
+          in: query
+          description: Filter by programming language
+          schema:
+            type: string
+            example: "typescript"
+        - name: sort_by
+          in: query
+          description: Sort field
+          schema:
+            type: string
+            enum: [created_at, amount, updated_at]
+            default: created_at
+        - name: sort_order
+          in: query
+          description: Sort direction
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+      responses:
+        "200":
+          description: Successful response with paginated bounties
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BountyListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      tags:
+        - Bounties
+      summary: Create a new bounty
+      description: Create a bounty on a GitHub issue
+      operationId: createBounty
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateBountyRequest"
+      responses:
+        "201":
+          description: Bounty created successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BountyResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: Bounty already exists for this issue
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /bounties/{bountyId}:
+    get:
+      tags:
+        - Bounties
+      summary: Get bounty details
+      description: Retrieve detailed information about a specific bounty
+      operationId: getBounty
+      parameters:
+        - $ref: "#/components/parameters/BountyIdParam"
+      responses:
+        "200":
+          description: Bounty details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BountyResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags:
+        - Bounties
+      summary: Update a bounty
+      description: Update bounty amount or status (creator only)
+      operationId: updateBounty
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/BountyIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateBountyRequest"
+      responses:
+        "200":
+          description: Bounty updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BountyResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags:
+        - Bounties
+      summary: Delete a bounty
+      description: Remove a bounty (creator only, only if unclaimed)
+      operationId: deleteBounty
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/BountyIdParam"
+      responses:
+        "204":
+          description: Bounty deleted successfully
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Cannot delete - bounty has active claims
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /bounties/{bountyId}/try:
+    post:
+      tags:
+        - Bounties
+      summary: Attempt to claim a bounty
+      description: Register intent to work on a bounty (equivalent to /try command)
+      operationId: tryBounty
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/BountyIdParam"
+      responses:
+        "200":
+          description: Successfully registered attempt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BountyAttemptResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Already attempting this bounty
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /bounties/{bountyId}/claim:
+    post:
+      tags:
+        - Bounties
+      summary: Claim bounty reward
+      description: Submit a claim for the bounty reward after PR is merged
+      operationId: claimBounty
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/BountyIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClaimBountyRequest"
+      responses:
+        "200":
+          description: Claim submitted successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BountyClaimResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Bounty already claimed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /rewards:
+    get:
+      tags:
+        - Rewards
+      summary: List rewards
+      description: Get paginated list of rewards for the authenticated user
+      operationId: listRewards
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, processing, completed, failed]
+      responses:
+        "200":
+          description: List of rewards
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RewardListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /rewards/{rewardId}:
+    get:
+      tags:
+        - Rewards
+      summary: Get reward details
+      operationId: getReward
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: rewardId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Reward details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RewardResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /tips:
+    get:
+      tags:
+        - Tips
+      summary: List tips
+      description: Get paginated list of tips
+      operationId: listTips
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: List of tips
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TipListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags:
+        - Tips
+      summary: Send a tip
+      description: Send a tip to a developer for their contribution
+      operationId: createTip
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTipRequest"
+      responses:
+        "201":
+          description: Tip sent successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TipResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /users/me:
+    get:
+      tags:
+        - Users
+      summary: Get current user profile
+      operationId: getCurrentUser
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Current user profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    patch:
+      tags:
+        - Users
+      summary: Update current user profile
+      operationId: updateCurrentUser
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserRequest"
+      responses:
+        "200":
+          description: Profile updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /users/{username}:
+    get:
+      tags:
+        - Users
+      summary: Get user public profile
+      operationId: getUserProfile
+      parameters:
+        - name: username
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: User public profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicUserResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /projects:
+    get:
+      tags:
+        - Projects
+      summary: List projects
+      description: Get paginated list of projects with bounties
+      operationId: listProjects
+      parameters:
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - name: language
+          in: query
+          schema:
+            type: string
+        - name: has_bounties
+          in: query
+          schema:
+            type: boolean
+            default: true
+      responses:
+        "200":
+          description: List of projects
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectListResponse"
+
+  /projects/{projectId}:
+    get:
+      tags:
+        - Projects
+      summary: Get project details
+      operationId: getProject
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Project details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /payments:
+    get:
+      tags:
+        - Payments
+      summary: List payment history
+      description: Get paginated payment history for authenticated user
+      operationId: listPayments
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PageParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [incoming, outgoing]
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, completed, failed, refunded]
+      responses:
+        "200":
+          description: Payment history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /webhooks:
+    post:
+      tags:
+        - Projects
+      summary: GitHub webhook handler
+      description: Receives GitHub webhook events for issue and PR tracking
+      operationId: handleWebhook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                action:
+                  type: string
+                issue:
+                  type: object
+                pull_request:
+                  type: object
+                repository:
+                  type: object
+      responses:
+        "200":
+          description: Webhook processed
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token obtained via GitHub OAuth flow
+
+  parameters:
+    PageParam:
+      name: page
+      in: query
+      description: Page number (1-based)
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    LimitParam:
+      name: limit
+      in: query
+      description: Items per page
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    BountyIdParam:
+      name: bountyId
+      in: path
+      required: true
+      description: Unique bounty identifier
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    BountyStatus:
+      type: string
+      enum:
+        - open
+        - in_progress
+        - claimed
+        - paid
+        - cancelled
+      description: Current status of a bounty
+
+    Bounty:
+      type: object
+      required:
+        - id
+        - issue_url
+        - amount
+        - currency
+        - status
+        - creator_id
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        issue_url:
+          type: string
+          format: uri
+          description: GitHub issue URL
+          example: "https://github.com/opire/devkit/issues/42"
+        issue_title:
+          type: string
+          example: "Fix deleteMany query builder initialization"
+        amount:
+          type: integer
+          description: Bounty amount in cents
+          minimum: 100
+          example: 3000
+        currency:
+          type: string
+          enum: [USD, EUR]
+          default: USD
+        status:
+          $ref: "#/components/schemas/BountyStatus"
+        creator_id:
+          type: string
+          format: uuid
+        creator:
+          $ref: "#/components/schemas/PublicUser"
+        repository:
+          type: string
+          example: "opire/devkit"
+        language:
+          type: string
+          example: "typescript"
+        labels:
+          type: array
+          items:
+            type: string
+          example: ["bug", "bounty"]
+        attempts_count:
+          type: integer
+          minimum: 0
+        claimed_by:
+          type: string
+          format: uuid
+          nullable: true
+        claimed_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CreateBountyRequest:
+      type: object
+      required:
+        - issue_url
+        - amount
+      properties:
+        issue_url:
+          type: string
+          format: uri
+          description: GitHub issue URL to attach bounty to
+          example: "https://github.com/opire/devkit/issues/42"
+        amount:
+          type: integer
+          description: Bounty amount in USD cents (minimum $1.00)
+          minimum: 100
+          example: 3000
+        currency:
+          type: string
+          enum: [USD, EUR]
+          default: USD
+
+    UpdateBountyRequest:
+      type: object
+      properties:
+        amount:
+          type: integer
+          minimum: 100
+          description: Updated bounty amount in cents
+        status:
+          type: string
+          enum: [open, cancelled]
+
+    ClaimBountyRequest:
+      type: object
+      required:
+        - pr_url
+      properties:
+        pr_url:
+          type: string
+          format: uri
+          description: URL of the merged pull request
+          example: "https://github.com/opire/devkit/pull/43"
+
+    BountyAttemptResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        bounty_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        started_at:
+          type: string
+          format: date-time
+
+    BountyClaimResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        bounty_id:
+          type: string
+          format: uuid
+        pr_url:
+          type: string
+          format: uri
+        status:
+          type: string
+          enum: [pending_review, approved, rejected]
+        submitted_at:
+          type: string
+          format: date-time
+
+    Reward:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        bounty_id:
+          type: string
+          format: uuid
+        amount:
+          type: integer
+          description: Amount in cents
+        currency:
+          type: string
+        status:
+          type: string
+          enum: [pending, processing, completed, failed]
+        payment_method:
+          type: string
+          enum: [stripe, crypto_eth, crypto_sol]
+        paid_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+    Tip:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        from_user_id:
+          type: string
+          format: uuid
+        to_user_id:
+          type: string
+          format: uuid
+        amount:
+          type: integer
+          minimum: 100
+        currency:
+          type: string
+        message:
+          type: string
+          maxLength: 500
+        issue_url:
+          type: string
+          format: uri
+          nullable: true
+        status:
+          type: string
+          enum: [pending, completed, failed]
+        created_at:
+          type: string
+          format: date-time
+
+    CreateTipRequest:
+      type: object
+      required:
+        - to_username
+        - amount
+      properties:
+        to_username:
+          type: string
+          description: GitHub username of the recipient
+        amount:
+          type: integer
+          minimum: 100
+          description: Tip amount in cents
+        currency:
+          type: string
+          enum: [USD, EUR]
+          default: USD
+        message:
+          type: string
+          maxLength: 500
+          description: Optional message with the tip
+        issue_url:
+          type: string
+          format: uri
+          description: Related issue URL (optional)
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        github_username:
+          type: string
+        github_id:
+          type: integer
+        avatar_url:
+          type: string
+          format: uri
+        email:
+          type: string
+          format: email
+        display_name:
+          type: string
+        bio:
+          type: string
+        stripe_connected:
+          type: boolean
+        total_earned:
+          type: integer
+          description: Total earned in cents
+        total_paid:
+          type: integer
+          description: Total paid out in cents
+        created_at:
+          type: string
+          format: date-time
+
+    PublicUser:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        github_username:
+          type: string
+        avatar_url:
+          type: string
+          format: uri
+        display_name:
+          type: string
+        bio:
+          type: string
+        bounties_created:
+          type: integer
+        bounties_claimed:
+          type: integer
+
+    UpdateUserRequest:
+      type: object
+      properties:
+        display_name:
+          type: string
+          maxLength: 100
+        bio:
+          type: string
+          maxLength: 500
+        payment_preferences:
+          type: object
+          properties:
+            preferred_method:
+              type: string
+              enum: [stripe, crypto_eth, crypto_sol]
+            eth_address:
+              type: string
+              pattern: "^0x[a-fA-F0-9]{40}$"
+            sol_address:
+              type: string
+
+    Project:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        github_repo:
+          type: string
+          example: "opire/devkit"
+        name:
+          type: string
+        description:
+          type: string
+        language:
+          type: string
+        stars:
+          type: integer
+        open_bounties_count:
+          type: integer
+        total_bounty_value:
+          type: integer
+          description: Total value of open bounties in cents
+        url:
+          type: string
+          format: uri
+
+    Payment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [incoming, outgoing]
+        amount:
+          type: integer
+        currency:
+          type: string
+        status:
+          type: string
+          enum: [pending, completed, failed, refunded]
+        method:
+          type: string
+          enum: [stripe, crypto_eth, crypto_sol]
+        reference:
+          type: string
+          description: Payment reference (Stripe ID or tx hash)
+        bounty_id:
+          type: string
+          format: uuid
+          nullable: true
+        tip_id:
+          type: string
+          format: uuid
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    PaginationMeta:
+      type: object
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        total_pages:
+          type: integer
+        has_next:
+          type: boolean
+        has_prev:
+          type: boolean
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+        - message
+      properties:
+        error:
+          type: string
+          description: Error code
+          example: "VALIDATION_ERROR"
+        message:
+          type: string
+          description: Human-readable error message
+          example: "Invalid request parameters"
+        details:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+          description: Field-level validation errors
+
+    # Response wrappers
+    BountyResponse:
+      type: object
+      properties:
+        data:
+          $ref: "#/components/schemas/Bounty"
+
+    BountyListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Bounty"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    RewardResponse:
+      type: object
+      properties:
+        data:
+          $ref: "#/components/schemas/Reward"
+
+    RewardListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Reward"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    TipResponse:
+      type: object
+      properties:
+        data:
+          $ref: "#/components/schemas/Tip"
+
+    TipListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Tip"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    UserResponse:
+      type: object
+      properties:
+        data:
+          $ref: "#/components/schemas/User"
+
+    PublicUserResponse:
+      type: object
+      properties:
+        data:
+          $ref: "#/components/schemas/PublicUser"
+
+    ProjectResponse:
+      type: object
+      properties:
+        data:
+          $ref: "#/components/schemas/Project"
+
+    ProjectListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Project"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    PaymentListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Payment"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+  responses:
+    BadRequest:
+      description: Bad request - invalid parameters
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Unauthorized:
+      description: Authentication required
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Forbidden:
+      description: Insufficient permissions
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    UnprocessableEntity:
+      description: Validation failed
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    RateLimited:
+      description: Too many requests
+      headers:
+        X-RateLimit-Limit:
+          schema:
+            type: integer
+        X-RateLimit-Remaining:
+          schema:
+            type: integer
+        X-RateLimit-Reset:
+          schema:
+            type: integer
+            description: Unix timestamp when the rate limit resets
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
